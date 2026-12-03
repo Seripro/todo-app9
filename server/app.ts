@@ -6,17 +6,28 @@ import { todos } from "./todos";
 
 export const app = new Hono<AuthEnv>();
 
+// originの検証
 app.use("/api/*", cors({ origin: clientOrigin, credentials: true }));
 app.use("/api/*", async (c, next) => {
   // CORSだけでは書き込みを防げないため、独自APIにもOrigin検証を行う。
   const origin = c.req.header("Origin");
-  if (!["GET", "HEAD", "OPTIONS"].includes(c.req.method) && origin && origin !== clientOrigin) {
+  if (
+    !["GET", "HEAD", "OPTIONS"].includes(c.req.method) &&
+    origin &&
+    origin !== clientOrigin
+  ) {
     return c.json({ error: "許可されていないOriginです" }, 403);
   }
   await next();
 });
+
+// /api/auth/*のエンドポイントの処理はauth.handlerに任せる。
+// routeと同じような概念。routeはHonoインスタンス限定。
 app.all("/api/auth/*", (c) => auth.handler(c.req.raw));
+
 app.get("/api/me", requireAuth, (c) => c.json(c.get("user")));
+
+// /api/todos以下の処理をtodosに任せる。todosはHonoインスタンス。
 app.route("/api/todos", todos);
 
 app.onError((error, c) => {
