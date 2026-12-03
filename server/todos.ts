@@ -1,4 +1,5 @@
 import { and, desc, eq } from "drizzle-orm";
+import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
 import { db } from "./db";
@@ -19,23 +20,25 @@ todos.get("/", async (c) => {
     .where(eq(todo.userId, c.get("user").id)).orderBy(desc(todo.createdAt)));
 });
 
-todos.post("/", async (c) => {
-  const input = createInput.safeParse(await c.req.json().catch(() => null));
-  if (!input.success) return c.json({ error: "Todoは1〜200文字で入力してください" }, 400);
+todos.post("/", zValidator("json", createInput, (result, c) => {
+  if (!result.success) return c.json({ error: "Todoは1〜200文字で入力してください" }, 400);
+}), async (c) => {
+  const input = c.req.valid("json");
 
   // 所有者はリクエスト本文ではなく、検証済みのセッションから決める。
   const [created] = await db.insert(todo).values({
-    ...input.data, userId: c.get("user").id,
+    ...input, userId: c.get("user").id,
   }).returning();
   return c.json(created, 201);
 });
 
-todos.patch("/:id", async (c) => {
-  const input = updateInput.safeParse(await c.req.json().catch(() => null));
-  if (!input.success) return c.json({ error: "更新内容が正しくありません" }, 400);
+todos.patch("/:id", zValidator("json", updateInput, (result, c) => {
+  if (!result.success) return c.json({ error: "更新内容が正しくありません" }, 400);
+}), async (c) => {
+  const input = c.req.valid("json");
 
   // IDと所有者を同時に絞ることで、他人のTodoの更新を防ぐ。
-  const [updated] = await db.update(todo).set(input.data).where(and(
+  const [updated] = await db.update(todo).set(input).where(and(
     eq(todo.id, c.req.param("id")), eq(todo.userId, c.get("user").id),
   )).returning();
   if (!updated) return c.json({ error: "Todoが見つかりません" }, 404);

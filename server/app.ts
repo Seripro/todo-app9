@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import { HTTPException } from "hono/http-exception";
 import { auth, clientOrigin } from "./auth";
 import { requireAuth, type AuthEnv } from "./require-auth";
 import { todos } from "./todos";
@@ -31,6 +32,7 @@ app.get("/api/me", requireAuth, (c) => c.json(c.get("user")));
 app.route("/api/todos", todos);
 
 app.onError((error, c) => {
+  if (error instanceof HTTPException) return c.json({ error: error.message }, error.status);
   console.error(error);
   return c.json({ error: "サーバーでエラーが発生しました" }, 500);
 });

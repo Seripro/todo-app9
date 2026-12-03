@@ -112,18 +112,25 @@ describe("Todoの認可", () => {
 
   it("空白・長すぎるタイトル・所有者の指定を拒否する", async () => {
     for (const body of [{ title: "  " }, { title: "a".repeat(201) }, { title: "なりすまし", userId: bob.id }]) {
-      expect((await request("/todos", "POST", alice.cookie, body)).status).toBe(400);
+      const response = await request("/todos", "POST", alice.cookie, body);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: "Todoは1〜200文字で入力してください" });
     }
     for (const body of [{}, { completed: "true" }, { userId: bob.id }]) {
-      expect((await request("/todos/unknown", "PATCH", alice.cookie, body)).status).toBe(400);
+      const response = await request("/todos/unknown", "PATCH", alice.cookie, body);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: "更新内容が正しくありません" });
     }
   });
 
   it("不正なJSONを400にする", async () => {
-    const response = await app.request("http://localhost:3000/api/todos", {
-      method: "POST", headers: { Cookie: alice.cookie, "Content-Type": "application/json" }, body: "{",
-    });
-    expect(response.status).toBe(400);
+    for (const [method, path] of [["POST", "/todos"], ["PATCH", "/todos/unknown"]]) {
+      const response = await app.request(`http://localhost:3000/api${path}`, {
+        method, headers: { Cookie: alice.cookie, "Content-Type": "application/json" }, body: "{",
+      });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: "Malformed JSON in request body" });
+    }
   });
 
   it("別Originからの書き込みを拒否し、許可Originには資格情報付きCORSを返す", async () => {
